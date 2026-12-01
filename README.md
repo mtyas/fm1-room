@@ -118,9 +118,11 @@ Each FM-1 follows the room in one of three ways, chosen in its ⚙ settings:
 
 | Mode | What the room does | For |
 | --- | --- | --- |
-| MIDI clock | Sends clock, Start and Stop to its MIDI IN | Firmware that accepts an external clock |
-| PLAY button | Presses PLAY on the bar line; you set its tempo to match | Everything else |
+| MIDI clock (default) | Sends clock, Start and Stop to its TRS MIDI IN | Every FM-1 unless you change it |
+| PLAY button | Presses PLAY on the bar line; you set its tempo to match | Firmware that ignores external clock |
 | Free | Nothing | Playing live |
+
+The emulator exposes only the TRS jack, so a firmware whose clock source is set to USB cannot receive the room's clock; choose TRS in its menu.
 
 Felucca is switched to external (TRS) clock for you, and X0X and AMB-1 follow by themselves.
 Other firmwares may have a clock-source setting in a menu: choose TRS, then pick MIDI clock.

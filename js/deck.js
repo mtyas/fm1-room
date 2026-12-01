@@ -28,7 +28,7 @@ export class Deck {
     this.entry = null;
     this.status = "empty";   // empty | loading | booting | live | error
     this.message = "";
-    this.mode = "play";
+    this.mode = "midi";
     this.nudgeMs = 0;
     this.mhz = 120;
     this.running = false;    // as far as the room knows, this deck is playing
@@ -97,7 +97,8 @@ export class Deck {
     const recipe = recipeFor(entry);
     const prefs = store.get(`fw.${entry.id}`) || {};
     this.entry = entry;
-    this.mode = mode || prefs.mode || recipe.mode;
+    this.mode = mode || (prefs.syncChosen && prefs.mode) || recipe.mode;
+    this.syncChosen = !!prefs.syncChosen;
     this.nudgeMs = nudge ?? prefs.nudge ?? recipe.nudge;
     // enough emulated clock for the firmware to keep up when played hard: measured ones are
     // in the recipes; one nobody has run here gets some margin
@@ -366,7 +367,7 @@ export class Deck {
   nudgeFrames() { return Math.round((this.nudgeMs / 1000) * SR); }
 
   remember() {
-    if (this.entry) store.set(`fw.${this.entry.id}`, { mode: this.mode, nudge: this.nudgeMs, mhz: this.mhz, chosen: this.mhzChosen, floor: this.floor });
+    if (this.entry) store.set(`fw.${this.entry.id}`, { mode: this.mode, syncChosen: this.syncChosen, nudge: this.nudgeMs, mhz: this.mhz, chosen: this.mhzChosen, floor: this.floor });
   }
 
   setSync(mode, nudgeMs = this.nudgeMs) {
@@ -374,6 +375,7 @@ export class Deck {
     if (switched) this.report("sync", mode);
     if (switched && this.running) this.stopAt(this.room.transport.soon());
     this.mode = mode;
+    if (switched) this.syncChosen = true;
     this.nudgeMs = Math.max(-80, Math.min(80, nudgeMs));
     this.remember();
     this.send({ type: "sync", mode, nudge: this.nudgeFrames() });

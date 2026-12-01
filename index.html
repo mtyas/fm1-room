@@ -55,11 +55,13 @@
     <button id="latch" type="button" aria-pressed="false" title="Keys and buttons stay held until pressed again (or Shift-click one)">Hold keys</button>
     <button id="clean" type="button">Hide the menus</button>
     <select id="latency" aria-label="Latency" title="Lower answers faster; raise it if the sound crackles">
+      <option value="lowest">Latency: lowest</option>
       <option value="low">Latency: low</option>
       <option value="normal">Latency: normal</option>
       <option value="safe">Latency: safe</option>
     </select>
     <button id="help-button" type="button">Help</button>
+    <span id="delay" title="Delay from a key to the sound"></span>
     <span id="cpu" title="Processor cores the running FM-1s are using"></span>
     <a class="github" href="https://github.com/mtyas/fm1-room" target="_blank" rel="noopener" aria-label="FM-1 Room on GitHub" title="FM-1 Room is open source: view it on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#github-mark"/></svg><span>GitHub</span></a>
   </div>
@@ -100,6 +102,7 @@
     <label>FM-1s <select id="start-count"></select></label>
     <label>Latency
       <select id="start-latency">
+        <option value="lowest">Lowest (may crackle)</option>
         <option value="low">Low</option>
         <option value="normal">Normal</option>
         <option value="safe">Safe (tablets, phones)</option>
@@ -279,8 +282,8 @@
     <li><b>Tap tempo</b>: the Tap button, the large pad in the Clock panel, the <kbd>`</kbd> key, the headset panel, or a MIDI button you map with MIDI learn.</li>
     <li><b>Clock</b> button: 1 to 999 BPM, start on the bar, beat or at once, follow an external MIDI clock (its Start, Stop and tempo take over), and send the clock to hardware.</li>
     <li>How each FM-1 follows the room, its clock speed and its hardware MIDI ports are in its <b>⚙</b> settings. A red <b>⚠</b> on a card says what would help; press it.</li>
-    <li><b>MIDI clock</b>: the FM-1 gets clock, Start and Stop and follows the room tempo. The firmware must accept an external clock on its MIDI input: some do by themselves (X0X, AMB-1), the room sets Felucca for you, and others have a clock-source setting in a menu (choose TRS). The setting is remembered.</li>
-    <li><b>PLAY button</b>: for the rest. The room presses PLAY exactly on the bar line; set that FM-1 to the room's tempo, usually with its SELECT knob.</li>
+    <li><b>MIDI clock</b> (the default): the FM-1 gets clock, Start and Stop and follows the room tempo. The firmware must accept an external clock on its MIDI input: some do by themselves (X0X, AMB-1), the room sets Felucca for you, and others have a clock-source setting in a menu: choose TRS, because the emulator has no USB MIDI input to send to. The setting is remembered.</li>
+    <li><b>PLAY button</b>: for firmware that ignores external clock. The room presses PLAY exactly on the bar line; set that FM-1 to the room's tempo, usually with its SELECT knob.</li>
     <li><b>Free</b>: left alone, for playing live.</li>
     <li>Most firmwares start with empty patterns: record or program something, or load one of theirs.</li>
   </ul>

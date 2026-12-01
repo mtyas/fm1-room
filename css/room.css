@@ -39,7 +39,7 @@ a { color: var(--accent); }
 #bar #more select { grid-column: 1 / -1; }
 #more .github { justify-content: center; gap: 6px; min-height: 30px; border: 1px solid var(--line); border-radius: 8px; background: #272a35; font-size: 13px; }
 #more .github svg { width: 16px; height: 16px; }
-#cpu { align-self: center; font-size: 12px; color: var(--dim); text-align: center; }
+#delay, #cpu { align-self: center; font-size: 12px; color: var(--dim); text-align: center; }
 #bar .locked, .locked { outline: 3px solid var(--lock) !important; outline-offset: 1px; }
 
 .notice { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); top: calc(var(--bar, 44px) + 8px); width: max-content; max-width: 94vw; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; background: #1c2c3a; border: 1px solid #39e0ff; border-radius: 10px; padding: 10px 14px; }

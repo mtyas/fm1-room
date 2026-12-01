@@ -2,6 +2,7 @@
 import { Audio } from "./audio.js";
 import { Catalog } from "./catalog.js";
 import { Deck, MHZ, savedFirmware, hash, guestStorage } from "./deck.js";
+import { SR } from "./timeline.js";
 import { Transport } from "./transport.js";
 import { ClockSync, ClockOut } from "./clock.js";
 import { Sessions } from "./session-ui.js";
@@ -37,7 +38,7 @@ const store = {
 const DEFAULTS = ["felucca", "x0x", "amb", "melodee"];
 const THEMES = [0, 2, 3, 4, 5, 6, 1];
 // how far ahead a deck being played renders: the delay you feel (resting ones render further)
-const LEADS = { low: 1792, normal: 3328, safe: 7168 };
+const LEADS = { lowest: 768, low: 1792, normal: 3328, safe: 7168 };
 
 const catalog = new Catalog();
 const room = { catalog, audio: null, transport: null, module: null, changed };
@@ -1103,6 +1104,13 @@ function animate(now) {
     let total = 0;
     for (const d of decks.values()) { updateCard(d); if (d.status === "live" && d.powered) total += d.load_; }
     $("#cpu").textContent = `${total.toFixed(1)} / ${navigator.hardwareConcurrency || "?"} cores`;
+    // from a key to the sound: the FM-1 is kept this far ahead, then the browser's own output
+    const a = room.audio;
+    if (a) {
+      const out = (a.ctx.outputLatency || a.ctx.baseLatency || 0) * 1000, buffer = (a.baseLead / SR) * 1000;
+      $("#delay").textContent = `≈ ${Math.round(out + buffer)} ms`;
+      $("#delay").title = `Key to sound, not counting your MIDI keyboard's own delay: the room's buffer ${Math.round(buffer)} ms + the browser and sound card ${Math.round(out)} ms`;
+    }
   }
 }
 
