@@ -1,6 +1,7 @@
 // One FM-1 in the room: its worker, the firmware in it, and how it follows the transport.
 import { db } from "./db.js";
 import { recipeFor } from "./recipes.js";
+import { adviceFor } from "./advice.js";
 import { SR } from "./timeline.js";
 
 export const MHZ = [80, 100, 120, 160, 200, 240];
@@ -42,6 +43,8 @@ export class Deck {
     this.generation = 0;
     this.log = [];           // touches since this firmware started
     this.bootFlash = null;   // the saved flash it started from
+    this.marks = [];
+    this.lastUsed = 0;
   }
 
   changed(what) { this.room.changed(this, what); }
@@ -52,6 +55,7 @@ export class Deck {
   /** Note a touch, so someone joining later can play it back. */
   record(kind, a, b) {
     this.used = true;
+    this.lastUsed = performance.now();
     this.room.touched?.(this.index);
     if (this.status !== "live") return;
     const now = performance.now();
@@ -98,6 +102,7 @@ export class Deck {
     // enough emulated clock for the firmware to keep up when played hard: measured ones are
     // in the recipes; one nobody has run here gets some margin
     this.mhzChosen = !!prefs.chosen;
+    this.floor = prefs.floor || 0;
     this.mhz = mhz || (prefs.chosen && prefs.mhz) || Math.max(entry.minMhz || 0, recipe.mhz || (entry.tested ? 100 : 120));
     this.status = "loading";
     this.message = "downloading";
@@ -107,8 +112,11 @@ export class Deck {
     this.leds = new Float32Array(41);
     this.held.clear();
     this.starved = this.dropouts = this.load_ = 0;
-    this.toldStarved = false;
     this.used = this.running = false;
+    this.marks = [];
+    this.starving = 0;
+    this.advice = null;
+    this.bad = this.busySince = 0;
     this.changed("firmware");
     store.set(`deck.${this.index}`, entry.id);
     try {
@@ -163,11 +171,7 @@ export class Deck {
       if (this.status === "booting") this.progress = m.booting ?? 1;
       else this.load_ = this.load_ ? this.load_ * 0.8 + m.load * 0.2 : m.load;
       this.starved = m.starved;
-      this.faster(m.starved);
-      if (m.starved > 600 && !this.toldStarved && this.status === "live") {
-        this.toldStarved = true;
-        this.room.toast?.(`FM-1 ${this.index + 1}: ${this.entry.name} is running short of its own processor, which breaks up its sound. Choose a higher clock in ⚙ (it restarts).`);
-      }
+      if (this.status === "live" && this.powered) this.measure(m.starved);
       if (m.halted && this.status !== "error") this.fail("the firmware halted in the emulator (it may need a different CPU clock)");
       this.changed(m.lcd ? "screen" : "leds");
     } else if (m.type === "booted") {
@@ -193,19 +197,40 @@ export class Deck {
     }
   }
 
+  /** Keep count of the audio the firmware did not fill in time, over the last few seconds. */
+  measure(starved) {
+    const now = performance.now();
+    this.marks.push([now, starved]);
+    while (this.marks.length > 2 && now - this.marks[0][0] > 5000) this.marks.shift();
+    this.starving = starved - this.marks[0][1];
+    // a firmware that has just started is still being compiled: no verdict on that
+    if (now - this.liveSince < 12_000) return;
+    // "this device is too slow" only when it has been so for several seconds, not one busy moment
+    this.busySince = this.load_ > 0.95 ? this.busySince || now : 0;
+    const sustained = this.busySince && now - this.busySince > 4000;
+    // advice stays up until things have been fine for a while
+    const wanted = adviceFor({ entry: this.entry, mhz: this.mhz, floor: this.floor, starving: this.starving, load_: sustained ? this.load_ : 0, bad: this.bad });
+    if (wanted) { this.advice = wanted; this.advisedAt = now; }
+    else if (this.advice && now - this.advisedAt > 20_000) this.advice = null;
+  }
+
+  /** Whether a restart now would interrupt or lose nothing the player is doing. */
+  idle() {
+    return this.status === "live" && !this.running && !this.held.size && performance.now() - this.lastUsed > 8000;
+  }
+
   /**
-   * A firmware that cannot fill its own audio in time breaks up on any device. Seen soon
-   * after it starts, before anything has been touched, it is restarted a clock step up.
+   * Another emulated clock: the FM-1 restarts, as if switched off and on, with what it has
+   * saved. Edits it has not saved are lost.
    */
-  faster(starved) {
-    const next = MHZ[MHZ.indexOf(this.mhz) + 1];
-    if (!next || starved < 150 || this.status !== "live" || this.used || this.log.length || this.room.jamming?.()) return;
-    if (performance.now() - this.liveSince > 25_000) return;
-    this.liveSince = -Infinity; // once per start
-    this.mhz = next;
+  async changeClock(mhz) {
+    if (!this.entry || mhz === this.mhz) return;
+    await this.snapshot(); // stored, so the restart finds it
+    if (this.advice?.kind === "raise" && mhz > this.mhz) this.floor = mhz;
+    this.mhz = mhz;
+    this.mhzChosen = true;
     this.remember();
-    this.room.toast?.(`FM-1 ${this.index + 1}: ${this.entry.name} needs more of its own processor, restarting it at ${next} MHz.`);
-    this.load(this.entry, { mhz: next });
+    await this.load(this.entry, { mhz });
   }
 
   send(message) { this.worker?.postMessage(message); }
@@ -329,6 +354,7 @@ export class Deck {
 
   midi(bytes) {
     this.used = true; // being played: never restarted under the player's hands
+    this.lastUsed = performance.now();
     this.room.touched?.(this.index);
     this.send({ type: "midi", bytes });
     if ((bytes[0] & 0xe0) !== 0x80) this.record("m", [...bytes]); // notes leave no mark; controllers do
@@ -340,7 +366,7 @@ export class Deck {
   nudgeFrames() { return Math.round((this.nudgeMs / 1000) * SR); }
 
   remember() {
-    if (this.entry) store.set(`fw.${this.entry.id}`, { mode: this.mode, nudge: this.nudgeMs, mhz: this.mhz, chosen: this.mhzChosen });
+    if (this.entry) store.set(`fw.${this.entry.id}`, { mode: this.mode, nudge: this.nudgeMs, mhz: this.mhz, chosen: this.mhzChosen, floor: this.floor });
   }
 
   setSync(mode, nudgeMs = this.nudgeMs) {

@@ -4,12 +4,14 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { Mixer3D } from "./mixer3d.js";
 import { Cables } from "./cables.js";
+import { ClockBox, CLOCK_DEPTH } from "./clockbox.js";
 import { WIDTH, DEPTH, FONT, canvasTexture } from "./fm1.js";
 import { params, definition, toUnit, fromUnit } from "../params.js";
 
 const TILT = 0.36, MIXER_TILT = 0.2, MIXER_SCALE = 0.8;
 const GAP = 0.7, ROW_Z = 4.35, ROW_Y = 1.9;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const TURNING = ["enc", "pot", "knob", "tempo"]; // things you turn
 const LAMP_BEAT = new THREE.Color("#ffb347"), LAMP_BAR = new THREE.Color("#ff5a52");
 
 export class Room3D {
@@ -30,6 +32,10 @@ export class Room3D {
     this.mixer.group.scale.setScalar(MIXER_SCALE);
     this.mixer.group.rotation.x = MIXER_TILT;
     this.scene.add(this.mixer.group);
+    this.clockBox = new ClockBox();
+    this.clockBox.group.scale.setScalar(MIXER_SCALE);
+    this.clockBox.group.rotation.x = MIXER_TILT;
+    this.scene.add(this.clockBox.group);
     this.furniture = new THREE.Group();
     this.scene.add(this.furniture);
     this.cables = new Cables();
@@ -175,8 +181,10 @@ export class Room3D {
     let best = 1, bestScale = 0;
     for (let c = 1; c <= Math.min(4, n); c++) {
       const rows = Math.ceil(n / c);
-      const w = Math.max(c * (WIDTH + GAP), this.mixer.width * MIXER_SCALE);
-      const h = rows * 3.9 + 4.4;
+      // one column (a narrow screen): the clock box sits in front of the desk, not beside it
+      const desk = c > 1 ? this.mixer.width + this.clockBox.width + 0.5 : this.mixer.width;
+      const w = Math.max(c * (WIDTH + GAP), desk * MIXER_SCALE);
+      const h = rows * 3.9 + (c > 1 ? 4.4 : 8.4);
       const scale = Math.min(aspect / w, 1 / h) * (c === 3 && n === 4 ? 0.8 : 1);
       if (scale > bestScale) { bestScale = scale; best = c; }
     }
@@ -215,12 +223,20 @@ export class Room3D {
       slab(deskWidth, 4.25, 0, y, z);
       for (const x of [-1, 1]) leg(x * (deskWidth / 2 - 0.4), z - 1.4, y);
     }
-    const mw = this.mixer.width * MIXER_SCALE;
-    this.mixer.group.position.set(0, -0.55, 4.75);
-    slab(mw + 0.7, 5.1, 0, -1.4, 4.75, dark);
-    for (const x of [-1, 1]) leg(x * (mw / 2), 6.6, -1.4);
-    this.cables.build(this.models, this.mixer);
-    const half = (this.halfWidth = Math.max(deskWidth, mw) / 2);
+    // the desk and, beside it or in front of it, the clock box
+    const mw = this.mixer.width * MIXER_SCALE, cw = this.clockBox.width * MIXER_SCALE;
+    const beside = cols > 1;
+    const total = beside ? mw + 0.4 + cw : Math.max(mw, cw);
+    const mixerX = beside ? -total / 2 + mw / 2 : 0;
+    const clockZ = beside ? 4.75 : 4.75 + CLOCK_DEPTH * MIXER_SCALE + 0.3;
+    this.mixer.group.position.set(mixerX, -0.55, 4.75);
+    this.clockBox.group.position.set(beside ? total / 2 - cw / 2 : 0, -0.55 - (beside ? 0 : 0.5), clockZ);
+    slab(total + 0.7, 5.1, 0, -1.4, 4.75, dark);
+    if (!beside) slab(cw + 0.7, 5.1, 0, -1.9, clockZ, dark);
+    for (const x of [-1, 1]) leg(x * (total / 2), 6.6, -1.4);
+    this.deskFront = clockZ + (CLOCK_DEPTH * MIXER_SCALE) / 2;
+    this.cables.build(this.models, this.mixer, beside ? cw + 0.5 : 0);
+    const half = (this.halfWidth = Math.max(deskWidth, total) / 2);
     this.back.position.z = -rows * ROW_Z - 4;
     for (const sp of this.speakers) {
       sp.g.position.set(sp.side * (half + 3.4), (rows - 1) * ROW_Y * 0.5 + 0.8, -(rows - 1) * ROW_Z * 0.5 - 1);
@@ -249,12 +265,12 @@ export class Room3D {
     if (!on) { this.cam = null; this.resize(); }
   }
 
-  /** The front of the mixer desk, in room units. */
-  frontEdge() { return 4.75 + (6.1 * MIXER_SCALE) / 2; }
+  /** The front of the desk and clock, in room units. */
+  frontEdge() { return this.deskFront || 4.75 + (6.1 * MIXER_SCALE) / 2; }
   bounds() { return { halfWidth: this.halfWidth || 8, frontEdge: this.frontEdge() }; }
 
   targets() {
-    const targets = [...this.mixer.interactive];
+    const targets = [...this.mixer.interactive, ...this.clockBox.interactive];
     for (const m of this.models) targets.push(...m.interactive);
     return targets;
   }
@@ -296,9 +312,13 @@ export class Room3D {
     } else if (this.view.type === "mixer") {
       points = this.corners(this.mixer.group, this.mixer.width, 6.1);
       pitch = Math.PI / 2 - MIXER_TILT - 0.12;
+    } else if (this.view.type === "clock") {
+      points = this.corners(this.clockBox.group, this.clockBox.width, CLOCK_DEPTH);
+      pitch = Math.PI / 2 - MIXER_TILT - 0.12;
     } else {
       for (const m of this.models) points.push(...this.corners(m.group, WIDTH, DEPTH));
       points.push(...this.corners(this.mixer.group, this.mixer.width, 6.1));
+      points.push(...this.corners(this.clockBox.group, this.clockBox.width, CLOCK_DEPTH));
     }
     const { width, height } = this.canvas.getBoundingClientRect();
     if (!width || !height) return;
@@ -375,7 +395,8 @@ export class Room3D {
     return this.moving || this.pointers.size > 0 || performance.now() - this.lastInput < 700 || this.cables.pulled !== this.cables.target;
   }
 
-  frame(dt, { level = 0, beat = null, bounce = null } = {}) {
+  frame(dt, { level = 0, beat = null, bounce = null, clock = null } = {}) {
+    if (clock) this.clockBox.update({ ...clock, beat });
     this.cables.update(dt);
     // unplugged, each FM-1 shakes with its own little speaker
     for (const m of this.models) m.group.scale.setScalar(1 + (bounce?.get(m.index) || 0) * 0.035);
@@ -398,7 +419,7 @@ export class Room3D {
     const hits = this.raycaster.intersectObjects(this.targets(), false);
     if (!hits.length) return null;
     // a knob's generous grab area wins over the body just in front of it
-    const solid = hits.find((h) => !["body", "desk"].includes(h.object.userData.control.kind));
+    const solid = hits.find((h) => !["body", "desk", "clock"].includes(h.object.userData.control.kind));
     const hit = solid && solid.distance < hits[0].distance + 0.6 ? solid : hits[0];
     return hit.object.userData.control;
   }
@@ -415,7 +436,7 @@ export class Room3D {
 
   /** The knobs and faders under a pointer right now. */
   holding() {
-    return [...this.pointers.values()].filter((p) => ["enc", "pot", "knob", "fader"].includes(p.mode)).map((p) => p.hit);
+    return [...this.pointers.values()].filter((p) => TURNING.includes(p.mode) || p.mode === "fader").map((p) => p.hit);
   }
 
   releaseLatched() {
@@ -434,6 +455,8 @@ export class Room3D {
     c.addEventListener("dblclick", (e) => {
       const hit = this.pick(e);
       if (hit?.param) params.reset(hit.param);
+      else if (hit?.kind === "tempo") this.hooks.clockAction("reset");
+      else if (hit?.kind === "clock") this.hooks.focus({ type: "clock" });
       else if (hit?.kind === "body") this.hooks.focus({ type: "deck", index: hit.deck });
       else if (hit?.kind === "desk") this.hooks.focus({ type: "mixer" });
       else if (!hit) this.hooks.focus({ type: "room" });
@@ -450,7 +473,7 @@ export class Room3D {
     this.pointers.set(e.pointerId, p);
     if (hit?.param && this.hooks.learn(hit.param)) { p.mode = "none"; return; }
     // in a jam, whoever touches a knob first has it
-    if (hit && ["enc", "pot", "knob", "fader"].includes(hit.kind) && !this.hooks.touch(hit)) { p.mode = "none"; return; }
+    if (hit && (TURNING.includes(hit.kind) || hit.kind === "fader") && !this.hooks.touch(hit)) { p.mode = "none"; return; }
     const secondary = e.button === 2 || e.shiftKey;
     if (e.button === 1) return;
     if (hit?.kind === "key") {
@@ -461,6 +484,10 @@ export class Room3D {
         this.press(hit.model, hit.id, true);
         if (secondary || this.latchMode) { this.latched.set(name, hit.model); p.mode = "none"; }
       }
+    } else if (hit?.kind === "tempo") p.mode = "tempo";
+    else if (hit?.kind === "action") {
+      this.hooks.clockAction(hit.action);
+      p.mode = "none";
     } else if (hit?.kind === "enc") p.mode = "enc";
     else if (hit?.kind === "pot") p.mode = "pot";
     else if (hit?.kind === "knob" || hit?.kind === "fader") {
@@ -481,8 +508,8 @@ export class Room3D {
         this.hovering = requestAnimationFrame(() => {
         this.hovering = 0;
         const hit = this.pick(e);
-        this.canvas.style.cursor = !hit || hit.kind === "body" || hit.kind === "desk" ? "grab"
-          : ["enc", "pot", "knob", "fader"].includes(hit.kind) ? "ns-resize" : "pointer";
+        this.canvas.style.cursor = !hit || ["body", "desk", "clock"].includes(hit.kind) ? "grab"
+          : TURNING.includes(hit.kind) || hit.kind === "fader" ? "ns-resize" : "pointer";
         this.hooks.hover(hit, e.clientX, e.clientY);
         });
       }
@@ -493,7 +520,7 @@ export class Room3D {
     p.y = e.clientY;
     const turn = dx - dy; // up or right turns clockwise
     const { hit } = p;
-    if (["enc", "pot", "knob"].includes(p.mode)) {
+    if (TURNING.includes(p.mode)) {
       this.turnControl(p, hit, turn);
       if (p.mode === "knob") this.hooks.value(hit.param, e.clientX, e.clientY);
       return;
@@ -528,7 +555,11 @@ export class Room3D {
 
   /** Turn the knob being held by `turn` (about a pixel of mouse travel each). */
   turnControl(p, hit, turn) {
-    if (p.mode === "enc") {
+    if (p.mode === "tempo") {
+      p.acc += turn;
+      const steps = Math.trunc(p.acc / 6);
+      if (steps) { p.acc -= steps * 6; this.hooks.tempo(steps); }
+    } else if (p.mode === "enc") {
       p.acc += turn;
       const clicks = Math.trunc(p.acc / 10);
       if (clicks) { p.acc -= clicks * 10; this.hooks.enc(hit.deck, hit.enc, clicks); }
@@ -557,6 +588,7 @@ export class Room3D {
       if (p.hit?.kind === "screen") this.hooks.screen(p.hit.deck);
       else if (p.hit?.kind === "body" && this.touch && this.view.type === "room") this.hooks.focus({ type: "deck", index: p.hit.deck });
       else if (p.hit?.kind === "desk" && this.touch && this.view.type === "room") this.hooks.focus({ type: "mixer" });
+      else if (p.hit?.kind === "clock" && this.touch && this.view.type === "room") this.hooks.focus({ type: "clock" });
     }
   }
 
@@ -565,12 +597,13 @@ export class Room3D {
     this.lastInput = performance.now();
     const hit = this.pick(e);
     const delta = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
-    if (hit && ["enc", "pot", "knob", "fader"].includes(hit.kind)) {
+    if (hit && (TURNING.includes(hit.kind) || hit.kind === "fader")) {
       this.wheel += delta;
       const steps = -Math.trunc(this.wheel / 50);
       if (!steps) return;
       this.wheel += steps * 50;
-      if (hit.kind === "enc") this.hooks.enc(hit.deck, hit.enc, clamp(steps, -4, 4));
+      if (hit.kind === "tempo") { if (this.hooks.touch(hit)) this.hooks.tempo(clamp(steps, -4, 4)); }
+      else if (hit.kind === "enc") this.hooks.enc(hit.deck, hit.enc, clamp(steps, -4, 4));
       else if (hit.kind === "pot") this.hooks.pot(hit.deck, steps * 40);
       else {
         const d = definition(hit.param);

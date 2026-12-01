@@ -84,6 +84,8 @@
 
 <footer id="strip" hidden><ul id="cards"></ul></footer>
 
+<div id="advice" class="notice" role="status" hidden><span></span> <button class="do" type="button"></button> <button class="always" type="button">Always do this for me</button> <button class="no" type="button">Not now</button></div>
+
 <div id="learn-bar" hidden><span></span> <button id="learn-play" type="button">Map play / stop</button> <button id="learn-tap" type="button">Map tap tempo</button> <button id="learn-done" type="button">Done</button></div>
 
 <button id="unclean" type="button" hidden aria-label="Show the menus">☰</button>
@@ -130,7 +132,9 @@
   <p><a class="repo" target="_blank" rel="noopener">Manual and controls on the firmware's page ↗</a></p>
   <p class="recipe small"></p>
   <label>Follows the room by <select class="sync-mode"><option value="midi">MIDI clock</option><option value="play">PLAY button</option><option value="off">nothing (free)</option></select></label>
+  <p class="advice-text" hidden></p>
   <label>Emulated CPU clock <select class="mhz"></select></label>
+  <label class="inline"><input class="auto-clock" type="checkbox"> Change clocks for me when an FM-1 needs it (only while it is stopped and untouched)</label>
   <p class="small">The room picks enough for the firmware to keep up when played hard. Lower costs your device less; raise it if this firmware stutters or shows a warning.</p>
   <label>Timing nudge <input class="nudge" type="range" min="-80" max="80" step="1"> <output class="nudge-value"></output></label>
   <p class="small">Negative starts this FM-1 earlier. Use it if one sits ahead of or behind the others.</p>
@@ -139,6 +143,8 @@
     <button type="button" data-tempo="1">+1</button><button type="button" data-tempo="10">+10</button>
   </div>
   <p class="small">For PLAY-button sync: most sequencer firmwares change tempo with SELECT on their home screen.</p>
+  <h3>Hardware MIDI for this FM-1</h3>
+  <div class="deck-midi"></div>
   <div class="row buttons">
     <button class="power" type="button"></button>
     <button class="reload" type="button" title="Boot again; your own builds are read from disk again">Reboot / reload build</button>
@@ -228,7 +234,8 @@
   </ul>
   <h3>Main keyboard (<kbd>Q</kbd> or the Keys button): MIDI to any FM-1</h3>
   <ul>
-    <li><b>To</b>: the selected FM-1, any set of them, and hardware MIDI outputs. <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switches an FM-1 on or off, <kbd>Shift</kbd>+<kbd>0</kbd> "follow selected".</li>
+    <li><b>⇤ MIDI in</b> chooses which hardware inputs play the keyboard (the first press asks the browser for MIDI access); <b>⇥ Hardware out</b> sends it to hardware outputs.</li>
+    <li><b>To</b>: the selected FM-1 or any set of them. <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switches an FM-1 on or off, <kbd>Shift</kbd>+<kbd>0</kbd> "follow selected".</li>
     <li><kbd>A</kbd> to <kbd>'</kbd>: notes. <kbd>Z</kbd> / <kbd>X</kbd>: octave. <kbd>C</kbd> / <kbd>V</kbd>: velocity. Hold <kbd>B</kbd>: sustain. <kbd>N</kbd>: latch. <kbd>Backspace</kbd>: panic.</li>
   </ul>
   <h3>Hardware MIDI (the MIDI button)</h3>
@@ -268,8 +275,10 @@
   </ul>
   <h3>Keeping in time</h3>
   <ul>
+    <li>The <b>clock box</b> on the desk: turn the big knob, ÷2 and ×2, −1 and +1, tap, play, and choose whether FM-1s start on the bar, the beat or at once. Touch its display for everything else.</li>
     <li><b>Tap tempo</b>: the Tap button, the large pad in the Clock panel, the <kbd>`</kbd> key, the headset panel, or a MIDI button you map with MIDI learn.</li>
     <li><b>Clock</b> button: 1 to 999 BPM, start on the bar, beat or at once, follow an external MIDI clock (its Start, Stop and tempo take over), and send the clock to hardware.</li>
+    <li>How each FM-1 follows the room, its clock speed and its hardware MIDI ports are in its <b>⚙</b> settings. A red <b>⚠</b> on a card says what would help; press it.</li>
     <li><b>MIDI clock</b>: the FM-1 gets clock, Start and Stop and follows the room tempo. The firmware must accept an external clock on its MIDI input: some do by themselves (X0X, AMB-1), the room sets Felucca for you, and others have a clock-source setting in a menu (choose TRS). The setting is remembered.</li>
     <li><b>PLAY button</b>: for the rest. The room presses PLAY exactly on the bar line; set that FM-1 to the room's tempo, usually with its SELECT knob.</li>
     <li><b>Free</b>: left alone, for playing live.</li>

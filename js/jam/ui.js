@@ -25,7 +25,7 @@ export const mixKeys = () => [
   ...Array.from({ length: MAX_DECKS }, (_, i) => Object.keys(CHANNEL).map((name) => `ch.${i}.${name}`)).flat(),
   ...Object.keys(GLOBAL),
 ];
-export const controlOf = (hit) => (hit.kind === "enc" ? `d${hit.deck}.e${hit.enc}` : hit.kind === "pot" ? `d${hit.deck}.pot` : hit.param || null);
+export const controlOf = (hit) => (hit.kind === "enc" ? `d${hit.deck}.e${hit.enc}` : hit.kind === "pot" ? `d${hit.deck}.pot` : hit.kind === "tempo" ? "bpm" : hit.param || null);
 
 export class Jam {
   /**
@@ -147,7 +147,8 @@ export class Jam {
       const colour = now.get(control) || null;
       const deck = control.match(/^d(\d+)\.(?:e(\d)|(pot))$/);
       if (deck) this.app.models.get(Number(deck[1]))?.setLock(deck[3] ? "pot" : Number(deck[2]), colour);
-      else if (control !== "bpm") this.app.view()?.mixer.setLock(control, colour);
+      else if (control === "bpm") this.app.view()?.clockBox.setLock(colour);
+      else this.app.view()?.mixer.setLock(control, colour);
     }
     // (the flat mixer is redrawn at times: mark it every pass)
     for (const node of document.querySelectorAll("[data-param], #bpm")) {

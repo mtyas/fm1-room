@@ -20,10 +20,12 @@ processor core.
 - **Mixer**: a strip per FM-1 (trim, three-band EQ with a sweepable mid, pan, fader, mute,
   solo), a reverb and a tempo delay on aux sends, master with limiter. As a 3D desk or a
   flat mixer.
-- **Clock**: a virtual MIDI clock from 1 to 999 BPM with tap tempo, launch on the bar, beat
+- **Clock**: a box on the desk (tempo knob, ÷2, ×2, tap, play) driving a virtual MIDI clock
+  from 1 to 999 BPM with launch on the bar, beat
   or at once, takeover by an external MIDI clock, and clock out to hardware.
-- **Main keyboard** sending MIDI to any set of FM-1s and hardware outputs, with sustain,
-  latch, octave, velocity, bend, mod and panic.
+- **Main keyboard** playable from chosen hardware inputs (**⇤ MIDI in** on its panel) and
+  sending MIDI to any set of FM-1s and hardware outputs, with sustain, latch, octave,
+  velocity, bend, mod and panic.
 - **Hardware MIDI**: route each input port to FM-1s, the keyboard or the mixer, set
   channels, and map mixer controls, play and tap with MIDI learn.
 - **Sessions**: save the whole room to a file or in the browser, including what each
@@ -112,7 +114,7 @@ talk directly (or through its relay).
 
 ## Keeping time
 
-Each FM-1 follows the room in one of three ways:
+Each FM-1 follows the room in one of three ways, chosen in its ⚙ settings:
 
 | Mode | What the room does | For |
 | --- | --- | --- |
@@ -154,9 +156,10 @@ fewer FM-1s; they have not been measured. If the sound breaks up:
 - power down or remove an FM-1 you are not using (it matters most);
 - choose **Latency: safe** under **⋯**;
 - close other busy tabs and programs, and keep the room in a visible window;
-- if a card warns that a firmware is short of its own processor, give it a higher clock in
-  its ⚙ settings (a lower clock saves your processor, but some firmwares break up below
-  what they need).
+- press a card's red **⚠** if it shows one. A firmware short of its own (emulated) processor
+  is offered a higher clock; a device that cannot keep up is offered a lower one. The change
+  restarts that FM-1 with what it has saved. Tick **Change clocks for me** to have it done
+  while an FM-1 is stopped and untouched (an FM-1 not yet touched is changed anyway).
 
 ## Saved data
 

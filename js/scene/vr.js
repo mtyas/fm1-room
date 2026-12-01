@@ -9,7 +9,7 @@ import { params, toUnit, fromUnit } from "../params.js";
 export const METRES = 0.065;
 const DESK_HEIGHT = 0.86;   // metres from your floor to the front desk
 const TIP = 0.12;           // touching distance, room units (about 8 mm)
-const KNOBS = ["enc", "pot", "knob"];
+const KNOBS = ["enc", "pot", "knob", "tempo"];
 
 export class VR {
   static async supported() {
@@ -132,7 +132,7 @@ export class VR {
     if (this.panel.mesh.visible) targets.push(this.panel.mesh);
     const hits = this.raycaster.intersectObjects(targets, false);
     if (!hits.length) return null;
-    const solid = hits.find((h) => !["body", "desk"].includes(h.object.userData.control.kind));
+    const solid = hits.find((h) => !["body", "desk", "clock"].includes(h.object.userData.control.kind));
     const hit = solid && solid.distance < hits[0].distance + 0.6 ? solid : hits[0];
     return { control: hit.object.userData.control, point: hit.point, uv: hit.uv, distance: hit.distance };
   }
@@ -164,6 +164,7 @@ export class VR {
       const at = this.alongFader(hand, c);
       if (at !== null) hand.grab = { control: c, mode: "fader", from: at, u: toUnit(c.param, params.get(c.param)) };
     } else if (c.kind === "toggle") params.set(c.param, params.get(c.param) ? 0 : 1);
+    else if (c.kind === "action") this.room.hooks.clockAction(c.action);
     else if (c.deck !== undefined) {
       this.app.select(c.deck);
       if (c.kind === "screen" && this.app.empty(c.deck)) { this.panel.page = "firmware"; this.panel.mesh.visible = true; }

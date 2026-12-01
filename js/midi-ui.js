@@ -160,7 +160,8 @@ export class KeyboardUI {
     const k = this.keyboard, s = k.state;
     const decks = this.room.decks();
     const outputs = this.router.outputs().map(portKey);
-    const signature = JSON.stringify([s, decks, outputs, this.room.selected(), k.latched, k.sustained, this.room.compact(), decks.map((i) => this.room.deckName(i))]);
+    const inputs = this.router.inputs().map((p) => [portKey(p), this.router.routes(portKey(p)).has("keys")]);
+    const signature = JSON.stringify([s, decks, outputs, inputs, !!this.router.access, this.room.selected(), k.latched, k.sustained, this.room.compact(), decks.map((i) => this.room.deckName(i))]);
     if (signature !== this.signature) {
       const octave = this.octaveShown !== s.octave;
       this.octaveShown = s.octave;
@@ -169,6 +170,62 @@ export class KeyboardUI {
       if (octave) this.layout();
     }
     this.light();
+  }
+
+  /** A list of hardware ports behind one button, however many there are. */
+  portMenu({ label, title, ports, on, flip }) {
+    const chosen = ports.filter((p) => on(p)).length;
+    const list = el("div", "menu-list", ...ports.map((port) => {
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = on(port);
+      box.addEventListener("change", () => flip(port, box.checked));
+      return el("label", "", box, ` ${port}`);
+    }));
+    if (!ports.length) list.append(el("p", "small", "None found yet: plug one in."));
+    const summary = el("summary", chosen ? "on" : "", `${label}${chosen ? ` (${chosen})` : ""}`);
+    summary.title = title;
+    const menu = el("details", "outputs", summary, list);
+    menu.dataset.menu = label;
+    menu.open = this.openMenu === label;
+    if (menu.open) requestAnimationFrame(() => this.anchor(summary, list));
+    menu.addEventListener("toggle", () => {
+      if (menu.open) {
+        this.anchor(summary, list);
+        this.openMenu = label;
+        for (const other of this.switches.querySelectorAll("details.outputs")) if (other !== menu) other.open = false;
+      } else if (this.openMenu === label) this.openMenu = null;
+    });
+    return menu;
+  }
+
+  /** Open the list just above its button, wherever the button is. */
+  anchor(summary, list) {
+    const r = summary.getBoundingClientRect();
+    list.style.left = `${Math.max(6, Math.min(r.left, innerWidth - 260))}px`;
+    list.style.bottom = `${innerHeight - r.top + 4}px`;
+  }
+
+  /** Which hardware inputs play the main keyboard. */
+  inputMenu() {
+    const { router } = this;
+    if (!router.access) {
+      const list = [el("p", "small", navigator.requestMIDIAccess ? "The browser asks once for access to your MIDI devices." : "This browser has no Web MIDI (Chrome, Edge and Firefox do).")];
+      if (navigator.requestMIDIAccess) list.push(button("Enable hardware MIDI", () => router.enable().catch((e) => this.room.toast?.(`MIDI was not allowed: ${e.message}`))));
+      const menu = el("details", "outputs", el("summary", "", "⇤ MIDI in"), el("div", "menu-list", ...list));
+      menu.dataset.menu = "⇤ MIDI in";
+      menu.open = this.openMenu === "⇤ MIDI in";
+      if (menu.open) requestAnimationFrame(() => this.anchor(menu.querySelector("summary"), menu.querySelector(".menu-list")));
+      menu.addEventListener("toggle", () => {
+        if (menu.open) this.anchor(menu.querySelector("summary"), menu.querySelector(".menu-list"));
+        this.openMenu = menu.open ? "⇤ MIDI in" : null;
+      });
+      return menu;
+    }
+    return this.portMenu({
+      label: "⇤ MIDI in", title: "Which hardware MIDI inputs play this keyboard",
+      ports: router.inputs().map(portKey), on: (p) => router.routes(p).has("keys"), flip: (p, yes) => router.setRoute(p, "keys", yes),
+    });
   }
 
   /** The one row a phone has room for: which FM-1 to play, the octave, sustain. */
@@ -222,7 +279,11 @@ export class KeyboardUI {
         if (s.followSelected && i === this.room.selected()) { b.classList.add("follows"); b.style.setProperty("--c", DECK_COLOURS[i]); }
         return b;
       }),
-      ...outputs.map((o) => toggle(`⇥ ${o}`, s.outputs.includes(o), () => k.toggleOutput(o), "Hardware MIDI output")));
+      this.inputMenu(),
+      ...(outputs.length ? [this.portMenu({
+        label: "⇥ Hardware out", title: "Send the keyboard to hardware MIDI outputs",
+        ports: outputs, on: (o) => k.state.outputs.includes(o), flip: (o) => k.toggleOutput(o),
+      })] : []));
     const channel = select([[0, "Ch auto"], ...CHANNELS], s.channel, (v) => k.set({ channel: Number(v) }), "MIDI channel");
     channel.title = "Auto uses each FM-1's channel from the MIDI panel";
     const octave = group("Octave",

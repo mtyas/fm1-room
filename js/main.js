@@ -18,7 +18,7 @@ import { FM1Model } from "./scene/fm1.js";
 import { VR } from "./scene/vr.js";
 import { params, definition, MAX_DECKS, DECK_COLOURS } from "./params.js";
 import { recipeFor } from "./recipes.js";
-import { MainKeyboard, MidiRouter, describeTarget, describeSource } from "./midi.js";
+import { MainKeyboard, MidiRouter, describeTarget, describeSource, portKey } from "./midi.js";
 import { KeyboardUI, MidiDialog, NOTE_KEYS } from "./midi-ui.js";
 
 const $ = (s) => document.querySelector(s);
@@ -475,10 +475,6 @@ function card(deck) {
   badge.type = "button";
   badge.title = "Look at this FM-1";
   badge.addEventListener("click", () => focus(view3d.view.type === "deck" && view3d.view.index === i ? { type: "room" } : { type: "deck", index: i }));
-  const sync = el("select", "sync");
-  for (const [v, t] of [["midi", "MIDI clock"], ["play", "PLAY button"], ["off", "Free"]]) sync.add(new Option(t, v));
-  sync.title = "How this FM-1 follows the room transport";
-  sync.addEventListener("change", () => deck.setSync(sync.value));
   const run = el("button", "run");
   run.type = "button";
   run.addEventListener("click", () => { if (deck.running) deck.stopOnBar(); else deck.startOnBar(); });
@@ -486,12 +482,14 @@ function card(deck) {
   more.type = "button";
   more.title = "Settings for this FM-1";
   more.addEventListener("click", () => settings(i));
-  const state = el("span", "state");
-  const node = el("li", "card", badge, name, state, sync, run, more);
+  const state = el("button", "state");
+  state.type = "button";
+  state.addEventListener("click", () => { if (decks.get(i)?.advice) showAdvice(i, true); else settings(i); });
+  const node = el("li", "card", badge, name, state, run, more);
   node.style.setProperty("--deck", DECK_COLOURS[i]);
   node.dataset.deck = i;
   node.addEventListener("pointerdown", () => select(i));
-  deck.card = { node, sync, run, state };
+  deck.card = { node, run, state };
   updateCard(deck);
   return node;
 }
@@ -500,19 +498,18 @@ function updateCard(deck) {
   const c = deck.card;
   if (!c) return;
   c.node.classList.toggle("selected", deck.index === selected);
-  c.sync.value = deck.mode;
-  c.sync.disabled = c.run.disabled = !deck.entry;
-  c.run.disabled ||= deck.status !== "live" || deck.mode === "off";
+  c.run.disabled = !deck.entry || deck.status !== "live" || deck.mode === "off";
   c.run.textContent = deck.running ? "■" : "▶";
   c.run.title = deck.running ? "Stop on the next bar" : "Start on the next bar";
   c.run.classList.toggle("on", deck.running);
-  const warn = deck.bad >= 2 || deck.starved > 400;
+  const advice = deck.status === "live" && deck.powered ? deck.advice : null;
+  const warn = !!advice;
   c.state.textContent = !deck.entry ? "" : deck.status === "live"
-    ? (deck.powered ? `${Math.round(deck.load_ * 100)}%${warn ? " ⚠" : ""}` : "off")
+    ? (deck.powered ? (advice ? `⚠ ${advice.to ? `${advice.to}?` : `${Math.round(deck.load_ * 100)}%`}` : `${Math.round(deck.load_ * 100)}%`) : "off")
     : deck.status === "booting" ? "boot…" : deck.status === "error" ? "error" : "…";
-  c.state.classList.toggle("warn", warn || deck.status === "error" || deck.load_ > 0.95);
-  c.state.title = deck.starved > 400 ? "The firmware is running short of its own CPU time: raise its clock in ⚙"
-    : "Share of one processor core this FM-1 uses (over 100% it cannot keep up)";
+  c.state.classList.toggle("warn", warn || deck.status === "error");
+  c.node.classList.toggle("struggling", warn);
+  c.state.title = advice ? advice.text : "Share of one processor core this FM-1 uses (over 100% it cannot keep up)";
 }
 
 function select(i) {
@@ -536,6 +533,12 @@ function settings(i) {
   q("h2").textContent = `FM-1 number ${i + 1}${f ? `: ${f.name}` : ""}`;
   q(".about").textContent = f ? f.about : "No firmware loaded.";
   q(".recipe").textContent = f ? recipeFor(f).note : "";
+  q(".advice-text").hidden = !deck.advice;
+  q(".advice-text").textContent = deck.advice?.text || "";
+  const auto = q(".auto-clock");
+  auto.checked = autoClock();
+  auto.onchange = () => store.set("autoclock", auto.checked);
+  drawDeckMidi(i, q(".deck-midi"));
   const repo = q(".repo");
   repo.hidden = !f?.repo;
   if (f?.repo) repo.href = f.repo;
@@ -569,11 +572,110 @@ function settings(i) {
   dialog.showModal();
 }
 
+/** Which hardware ports play this FM-1, and on which channels. */
+function drawDeckMidi(i, box) {
+  if (!router.access) {
+    if (!navigator.requestMIDIAccess) { box.replaceChildren(el("p", "small", "This browser has no Web MIDI.")); return; }
+    const enable = el("button", "", "Enable hardware MIDI");
+    enable.type = "button";
+    enable.addEventListener("click", () => router.enable().then(() => drawDeckMidi(i, box)).catch((e) => toast(`MIDI was not allowed: ${e.message}`)));
+    box.replaceChildren(enable);
+    return;
+  }
+  const ports = router.inputs().map(portKey);
+  const list = el("div", "port-list", ...ports.map((port) => {
+    const tick = el("input");
+    tick.type = "checkbox";
+    tick.checked = router.routes(port).has(i);
+    tick.addEventListener("change", () => {
+      router.setRoute(port, i, tick.checked);
+      // played straight into this FM-1, a port leaves the main keyboard (or its notes would double)
+      if (tick.checked) router.setRoute(port, "keys", false);
+    });
+    return el("label", "", tick, ` ${port}`);
+  }));
+  const s = router.deckSettings(i);
+  const channels = [...Array(16).keys()].map((n) => [n + 1, `Ch ${n + 1}`]);
+  const pick = (options, value, change) => {
+    const select = el("select");
+    for (const [v, t] of options) select.add(new Option(t, v));
+    select.value = value;
+    select.addEventListener("change", () => change(select.value));
+    return select;
+  };
+  const auto = defaultChannel(i);
+  box.replaceChildren(
+    ports.length ? list : el("p", "small", "No MIDI inputs found: plug one in and open this again."),
+    el("label", "", "Takes ", pick([[0, "all channels"], ...channels], s.accept, (v) => router.setDeck(i, { accept: Number(v) })),
+      " sends it on ", pick([["auto", auto ? `auto (ch ${auto})` : "as played"], [0, "as played"], ...channels], s.send, (v) => router.setDeck(i, { send: v === "auto" ? v : Number(v) }))),
+    el("p", "small", "A port ticked here stops playing the main keyboard. The MIDI panel (⋯) shows every port at once."));
+}
+
+// ------------------------------------------------------------------ clock advice
+
+const autoClock = () => !!store.get("autoclock");
+const dismissed = new Map(); // deck -> advice already waved away
+let advising = null;
+
+function showAdvice(i, asked = false) {
+  const deck = decks.get(i);
+  const advice = deck?.advice;
+  if (!advice) return;
+  if (asked) dismissed.delete(i);
+  advising = i;
+  const bar = $("#advice");
+  bar.querySelector("span").textContent = `FM-1 ${i + 1}: ${advice.text}`;
+  const act = bar.querySelector(".do");
+  act.hidden = !advice.to;
+  act.textContent = `Change to ${advice.to} MHz`;
+  act.onclick = () => { bar.hidden = true; deck.changeClock(advice.to); };
+  const always = bar.querySelector(".always");
+  always.hidden = !advice.to || autoClock();
+  always.onclick = () => { store.set("autoclock", true); bar.hidden = true; toast("Clocks will be changed for you when an FM-1 is stopped and untouched."); };
+  bar.querySelector(".no").onclick = () => { bar.hidden = true; dismissed.set(i, `${advice.kind}${advice.to}`); };
+  bar.hidden = false;
+}
+
+/** A few times a second: act where that is safe, otherwise say what would help. */
+function advise() {
+  const bar = $("#advice");
+  let waiting = null;
+  for (const [i, deck] of decks) {
+    const a = deck.status === "live" && deck.powered ? deck.advice : null;
+    if (!a) continue;
+    // untouched since it started, there is nothing to lose; later, only if asked to
+    const safe = a.to && deck.idle() && !jam.link && (!deck.used || autoClock());
+    if (safe) {
+      toast(`FM-1 ${i + 1}: ${deck.entry.name} restarted at ${a.to} MHz so that it keeps up.`);
+      deck.changeClock(a.to);
+    } else if (dismissed.get(i) !== `${a.kind}${a.to}` && waiting === null) waiting = i;
+  }
+  if (waiting !== null && (bar.hidden || advising === waiting)) showAdvice(waiting);
+  else if (!bar.hidden && !decks.get(advising)?.advice) bar.hidden = true;
+}
+
 // ------------------------------------------------------------------ hooks from the 3D view
 
 const hooks = {
   key(i, id, down) { if (down) select(i); decks.get(i)?.key(id, down); },
   touch(hit) { return jam.claim(controlOf(hit)); },
+  /** The clock box's knob: bigger steps at faster tempos. */
+  tempo(steps) {
+    const t = room.transport;
+    if (t.external) return toast("The tempo is coming from an external clock.");
+    const size = t.bpm >= 300 ? 5 : t.bpm >= 200 ? 2 : 1;
+    t.setBpm(Math.max(1, Math.round(t.bpm) + steps * size));
+  },
+  clockAction(action) {
+    const t = room.transport;
+    view3d.clockBox.press(action);
+    if (action === "play") t.toggle();
+    else if (action === "tap") tapTempo();
+    else if (action === "more") clockDialog.open();
+    else if (action === "quantize") clockSync.set({ quantize: { bar: "beat", beat: "now", now: "bar" }[clockSync.state.quantize] });
+    else if (t.external) toast("The tempo is coming from an external clock.");
+    else t.setBpm({ half: t.bpm / 2, double: t.bpm * 2, minus: t.bpm - 1, plus: t.bpm + 1, reset: 120 }[action]);
+  },
   enc(i, enc, clicks) {
     if (!jam.claim(`d${i}.e${enc}`)) return;
     select(i);
@@ -597,7 +699,7 @@ const hooks = {
   focus(view) { focus(view); },
   learn(param) { return router.pick(param); },
   hover(hit, x, y) {
-    if (!hit || hit.kind === "body" || hit.kind === "desk" || (hit.kind === "key" && hit.note)) return tip(null);
+    if (!hit || ["body", "desk", "clock"].includes(hit.kind) || (hit.kind === "key" && hit.note)) return tip(null);
     if (hit.param) return hooks.value(hit.param, x, y);
     if (hit.kind === "screen") return tip(decks.get(hit.deck)?.entry ? "Click to zoom" : "Choose firmware", x, y);
     tip(hit.label, x, y);
@@ -947,7 +1049,8 @@ function stats(under, full) {
     d.dropoutRate = under[d.index] || 0;
     if (d.status === "live" && d.dropoutRate) easeUntil = now + 30_000;
     // still missing its audio with the longest cushion there is: this device has too much to do
-    d.bad = d.status === "live" && d.powered && d.dropoutRate > 4 && full[d.index] ? (d.bad || 0) + 1 : 0;
+    const settled = d.status === "live" && performance.now() - d.liveSince > 12_000;
+    d.bad = settled && d.powered && d.dropoutRate > 4 && full[d.index] ? (d.bad || 0) + 1 : 0;
     if (d.bad === 4) toast(`This device cannot run this many FM-1s: power one off (⚙) or remove one. FM-1 ${d.index + 1} is falling behind.`);
   }
   const ease = now < easeUntil;
@@ -982,7 +1085,10 @@ function animate(now) {
     bounce = new Map();
     for (const [i, c] of room.audio.channels) if (c.tiny) bounce.set(i, Math.min(1, room.audio.level(c.tiny.meter) * 4));
   }
-  view3d.frame(Math.min(0.1, dt), { level: master, beat, bounce });
+  view3d.frame(Math.min(0.1, dt), {
+    level: master, beat, bounce,
+    clock: { bpm: room.transport.bpm, playing: room.transport.playing, external: room.transport.external, quantize: clockSync.state.quantize },
+  });
   if (unplugged || params.get("room.spatial")) {
     const scene = view3d.soundScene();
     const signature = [scene.at, scene.forward, scene.up, ...scene.sources.map((s) => s[1])].flat().map((v) => v.toFixed(2)).join() + unplugged + scene.sources.length;
@@ -993,6 +1099,7 @@ function animate(now) {
   if (now - lastCards > 500) {
     lastCards = now;
     sendActive();
+    advise();
     let total = 0;
     for (const d of decks.values()) { updateCard(d); if (d.status === "live" && d.powered) total += d.load_; }
     $("#cpu").textContent = `${total.toFixed(1)} / ${navigator.hardwareConcurrency || "?"} cores`;

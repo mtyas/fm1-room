@@ -18,7 +18,8 @@ export class Cables {
   }
 
   /** New FM-1s or a new arrangement. `mixer`: the Mixer3D, placed already. */
-  build(models, mixer) {
+  /** `taken`: room used up on the desk's right (the clock box), which pulled cables clear. */
+  build(models, mixer, taken = 0) {
     for (const c of this.list) { c.tube.geometry.dispose(); c.grip.material.dispose(); }
     this.group.clear();
     mixer.group.updateMatrixWorld(true);
@@ -34,8 +35,8 @@ export class Cables {
       const cable = {
         jack,
         in: local(side - 1.15, 0.06, -3.55), // the back edge, clear of the names
-        corner: local(hand * (half + 0.25), 0.35, -3.1),
-        out: local(hand * (half + 0.8 + (rank % 3) * 0.45), -1.3 - (rank % 4) * 0.4, -1.4 + (rank % 4) * 1.1),
+        corner: local(hand * (half + 0.25 + (hand > 0 ? taken / 0.8 : 0)), hand > 0 && taken ? 0.9 : 0.35, -3.1),
+        out: local(hand * (half + 0.8 + (rank % 3) * 0.45 + (hand > 0 ? taken / 0.8 : 0)), -1.3 - (rank % 4) * 0.4, -1.4 + (rank % 4) * 1.1),
         tube: new THREE.Mesh(new THREE.BufferGeometry(), rubber),
         plug: new THREE.Group(),
         grip: new THREE.Mesh(grip, new THREE.MeshStandardMaterial({ color: DECK_COLOURS[model.index], roughness: 0.4 })),
