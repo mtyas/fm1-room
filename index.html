@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FM-1 Room</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0c11">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/room.css">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://thefirmwarehub.com" crossorigin>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" crossorigin>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<!-- GitHub's mark, from Octicons (MIT, (c) GitHub, Inc.) -->
+<svg hidden><symbol id="github-mark" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol></svg>
+
+<canvas id="room" aria-label="The room: FM-1 synthesizers on a desk with a mixer"></canvas>
+
+<header id="bar" hidden>
+  <div class="transport">
+    <button id="play" type="button">▶</button>
+    <span id="position">–.–</span>
+    <input id="bpm" type="number" min="1" max="999" step="any" inputmode="decimal" aria-label="Tempo in BPM">
+    <button id="tap" type="button" title="Tap tempo (the ` key)">Tap</button>
+    <button id="clock" type="button" title="Clock: 1 to 999 BPM, external clock, clock outputs">Clock</button>
+  </div>
+  <nav class="views">
+    <button id="view-room" type="button" aria-pressed="true">Room</button>
+    <button id="view-mixer" type="button" aria-pressed="false" title="Flat mixer (M)">Mixer</button>
+    <button id="view-keys" type="button" aria-pressed="false" title="Main keyboard (Q)">Keys</button>
+  </nav>
+  <nav class="tools">
+    <button id="add" type="button" title="Add an FM-1">+ FM-1</button>
+    <button id="session" type="button" title="Save, open or share a whole session (Ctrl+S)">Session</button>
+    <button id="jam" type="button" aria-pressed="false" title="Play together with someone else">Jam</button>
+  </nav>
+  <button id="vr" type="button" hidden title="Step into the room with a VR headset">Enter VR</button>
+  <button id="menu" type="button" aria-expanded="false" aria-controls="more" aria-label="More">⋯</button>
+  <div id="more" hidden>
+    <div class="moved"></div>
+    <button id="view-desk" type="button">Look at the desk</button>
+    <button id="midi" type="button" aria-pressed="false" title="Hardware MIDI ports, channels and mixer learn">MIDI…</button>
+    <button id="spatial" type="button" data-param="room.spatial" aria-pressed="false" title="3D sound: each FM-1 is heard from where it sits (best on headphones)">3D sound</button>
+    <button id="unplug" type="button" data-param="room.unplugged" aria-pressed="false" title="Pull the cables out and listen to those tiny speakers">🔌 Unplug</button>
+    <button id="latch" type="button" aria-pressed="false" title="Keys and buttons stay held until pressed again (or Shift-click one)">Hold keys</button>
+    <button id="clean" type="button">Hide the menus</button>
+    <select id="latency" aria-label="Latency" title="Lower answers faster; raise it if the sound crackles">
+      <option value="low">Latency: low</option>
+      <option value="normal">Latency: normal</option>
+      <option value="safe">Latency: safe</option>
+    </select>
+    <button id="help-button" type="button">Help</button>
+    <span id="cpu" title="Processor cores the running FM-1s are using"></span>
+    <a class="github" href="https://github.com/mtyas/fm1-room" target="_blank" rel="noopener" aria-label="FM-1 Room on GitHub" title="FM-1 Room is open source: view it on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#github-mark"/></svg><span>GitHub</span></a>
+  </div>
+</header>
+
+<div id="join-ask" class="notice" hidden>Someone wants to join your jam. <button class="yes" type="button">Let them in</button> <button class="no" type="button">No</button></div>
+<div id="jam-ended" class="cover" hidden><div><p class="why"></p><button type="button" onclick="location.href = location.pathname">Back to my own room</button></div></div>
+
+<section id="mixer-panel" hidden aria-label="Mixer">
+  <button id="mixer-close" type="button" aria-label="Close the mixer">✕</button>
+  <div class="strips"></div>
+</section>
+
+<section id="keys-panel" hidden aria-label="Main keyboard">
+  <div class="top"><div class="switches"></div><button id="keys-close" type="button" aria-label="Close the keyboard">✕</button></div>
+  <div class="play-area">
+    <label class="wheel">Bend<input class="bend" type="range" min="-100" max="100" value="0" orient="vertical"></label>
+    <label class="wheel">Mod<input class="mod" type="range" min="0" max="127" value="0" orient="vertical"></label>
+    <div class="piano"></div>
+  </div>
+</section>
+
+<footer id="strip" hidden><ul id="cards"></ul></footer>
+
+<div id="learn-bar" hidden><span></span> <button id="learn-play" type="button">Map play / stop</button> <button id="learn-tap" type="button">Map tap tempo</button> <button id="learn-done" type="button">Done</button></div>
+
+<button id="unclean" type="button" hidden aria-label="Show the menus">☰</button>
+
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+
+<main id="start">
+  <div class="panel">
+    <h1>FM-1 Room</h1>
+    <p>Several virtual M-VAVE FM-1s, each running the firmware you choose, on one clock, into one mixer.</p>
+    <label>FM-1s <select id="start-count"></select></label>
+    <label>Latency
+      <select id="start-latency">
+        <option value="low">Low</option>
+        <option value="normal">Normal</option>
+        <option value="safe">Safe (tablets, phones)</option>
+      </select>
+    </label>
+    <p id="shared-note" hidden></p>
+    <div class="join"><input id="join-code" type="text" maxlength="12" placeholder="Jam code" aria-label="Jam code" autocapitalize="characters" autocomplete="off"><button id="join" type="button">Join a jam</button></div>
+    <button id="enter" type="button">Enter the room</button>
+    <p id="start-note" class="small"></p>
+    <a class="github" href="https://github.com/mtyas/fm1-room" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#github-mark"/></svg><span><b>Open source on GitHub</b><small>Code, issues and ideas welcome</small></span></a>
+    <p class="small">Runs the <a href="https://github.com/joakimeriksson/fm1-emu" target="_blank" rel="noopener">fm1-emu</a> emulator by Joakim Eriksson (MIT). Firmware lists and packages come from fm1-emu and the <a href="https://thefirmwarehub.com/" target="_blank" rel="noopener">FM-1 Firmware Hub</a>; each firmware belongs to its author, under its own licence.</p>
+  </div>
+</main>
+
+<dialog id="picker">
+  <header><h2></h2><button class="close" type="button" aria-label="Close">✕</button></header>
+  <div class="find">
+    <input type="search" placeholder="Search name, author or description" aria-label="Search">
+    <button class="open-file" type="button">Open .fwsc file…</button>
+    <input type="file" accept=".fwsc" hidden>
+  </div>
+  <div class="chips"></div>
+  <p class="note small"></p>
+  <ul class="results"></ul>
+</dialog>
+
+<dialog id="settings">
+  <header><h2></h2><button class="close" type="button" aria-label="Close">✕</button></header>
+  <p class="about"></p>
+  <p><a class="repo" target="_blank" rel="noopener">Manual and controls on the firmware's page ↗</a></p>
+  <p class="recipe small"></p>
+  <label>Follows the room by <select class="sync-mode"><option value="midi">MIDI clock</option><option value="play">PLAY button</option><option value="off">nothing (free)</option></select></label>
+  <label>Emulated CPU clock <select class="mhz"></select></label>
+  <p class="small">The room picks enough for the firmware to keep up when played hard. Lower costs your device less; raise it if this firmware stutters or shows a warning.</p>
+  <label>Timing nudge <input class="nudge" type="range" min="-80" max="80" step="1"> <output class="nudge-value"></output></label>
+  <p class="small">Negative starts this FM-1 earlier. Use it if one sits ahead of or behind the others.</p>
+  <div class="row">Tempo with the SELECT knob
+    <button type="button" data-tempo="-10">−10</button><button type="button" data-tempo="-1">−1</button>
+    <button type="button" data-tempo="1">+1</button><button type="button" data-tempo="10">+10</button>
+  </div>
+  <p class="small">For PLAY-button sync: most sequencer firmwares change tempo with SELECT on their home screen.</p>
+  <div class="row buttons">
+    <button class="power" type="button"></button>
+    <button class="reload" type="button" title="Boot again; your own builds are read from disk again">Reboot / reload build</button>
+    <button class="reset" type="button">Erase saved data…</button>
+    <button class="eject" type="button">Eject firmware</button>
+    <button class="remove" type="button">Remove this FM-1</button>
+  </div>
+</dialog>
+
+<dialog id="jam-dialog">
+  <header><h2>Jam together</h2><button class="close" type="button" aria-label="Close">✕</button></header>
+  <div class="jam-body"></div>
+  <p class="small">Every player's device runs its own copy of the FM-1s, so your own playing is instant wherever the others are; their touches arrive after the network delay, or a bar later if you prefer them in time. The firmware in the room, including your own builds, is sent to whoever joins. A knob or fader belongs to whoever touched it first, until 3 seconds after they let go. The copies can drift apart over a long jam: a guest can fetch the host's room again. The browsers find each other through the free PeerJS service, which sees their network addresses; they then talk directly, or through its relay. Only give the code to people you want in your room.</p>
+</dialog>
+
+<dialog id="session-dialog">
+  <header><h2>Session</h2><button class="close" type="button" aria-label="Close">✕</button></header>
+  <p class="small">A session keeps every FM-1's firmware and what it has saved, plus the mixer, clock, keyboard and MIDI settings. An FM-1's saved data is what its firmware has written to flash: <b>use the firmware's own SAVE first</b>, because edits it has not saved are not kept.</p>
+  <label>Name <input class="session-name" type="text" maxlength="100"></label>
+  <div class="row">
+    <button class="save-file" type="button">Save to a file…</button>
+    <button class="save-here" type="button">Keep in this browser</button>
+    <button class="open-session" type="button">Open a file…</button>
+    <input type="file" accept=".fm1room" hidden>
+  </div>
+  <p class="session-status small" role="status"></p>
+  <h3>Share this setup</h3>
+  <div class="row">
+    <button class="make-link" type="button">Make a link</button>
+    <label class="inline"><input class="link-data" type="checkbox"> include what each FM-1 has saved</label>
+    <button class="make-file" type="button" hidden>Send the session file…</button>
+  </div>
+  <div class="share-link" hidden>
+    <div class="row"><input class="link-text" type="text" readonly aria-label="Link to this setup"><button class="copy-link" type="button">Copy</button><button class="send-link" type="button">Share…</button></div>
+    <p class="link-note small"></p>
+  </div>
+  <p class="small">A link carries the tempo, mixer, firmware choices and clock settings. It cannot carry firmware itself, so for your own builds send the session file: the other person opens it, or drops it on the room.</p>
+  <h3>Kept in this browser</h3>
+  <ul class="session-list"></ul>
+  <p class="small">Browser storage can be cleared by the browser or by you; keep anything precious as a file.</p>
+</dialog>
+
+<dialog id="clock-dialog">
+  <header><h2>Clock</h2><button class="close" type="button" aria-label="Close">✕</button></header>
+  <p class="big-bpm"></p>
+  <button id="tap-pad" type="button" title="Tap in time (the ` key)">Tap</button>
+  <input class="tempo-slider" type="range" min="0" max="1" step="0.0005" aria-label="Tempo, 1 to 999 BPM">
+  <div class="row tempo-buttons"></div>
+  <div class="row presets"></div>
+  <label>Start and stop an FM-1
+    <select class="quantize"><option value="bar">on the next bar</option><option value="beat">on the next beat</option><option value="now">at once</option></select>
+  </label>
+  <div class="row">All FM-1s:
+    <button type="button" data-all="midi">MIDI clock</button><button type="button" data-all="play">PLAY button</button><button type="button" data-all="off">Free</button>
+  </div>
+  <p class="small">Only an FM-1 on MIDI clock follows the tempo by itself, and each firmware has its own limits at the extremes.</p>
+  <h3>Tempo comes from</h3>
+  <label><select class="source" aria-label="Clock source"></select> <button class="enable-midi" type="button">Enable hardware MIDI</button></label>
+  <p class="clock-status small"></p>
+  <label>External clock offset <input class="offset" type="range" min="-100" max="100" step="1"> <output class="offset-value"></output></label>
+  <p class="small">Negative plays the room earlier against the external gear.</p>
+  <h3>Send the clock to hardware</h3>
+  <div class="clock-outputs"></div>
+</dialog>
+
+<dialog id="midi-dialog">
+  <header><h2>MIDI</h2><span><button class="learn" type="button">Mixer MIDI learn</button> <button class="close" type="button" aria-label="Close">✕</button></span></header>
+  <p class="status small"></p>
+  <div class="midi-body"></div>
+</dialog>
+
+<dialog id="help">
+  <header><h2>Playing the room</h2><button class="close" type="button" aria-label="Close">✕</button></header>
+  <p><a href="https://github.com/mtyas/fm1-room" target="_blank" rel="noopener">FM-1 Room on GitHub ↗</a>: source, instructions and where to report a problem.</p>
+  <h3>Mouse and touch</h3>
+  <ul>
+    <li>Keys and buttons press as you would expect; slide across keys. Several fingers work at once.</li>
+    <li>Knobs and faders: drag up or down (or use the wheel). Double-click a mixer control to reset it.</li>
+    <li>Many firmwares use "hold this, press that": turn on <b>Hold</b> (or Shift-click / right-click) to latch a button.</li>
+    <li>Click a screen to zoom to that FM-1. Drag the background to look around; pinch or wheel to zoom.</li>
+  </ul>
+  <h3>Computer keyboard, with the main keyboard closed (plays the selected FM-1's own keys)</h3>
+  <ul>
+    <li><kbd>A</kbd> to <kbd>'</kbd>: notes C4 to F5. <kbd>Z</kbd> / <kbd>X</kbd>: octave down / up.</li>
+    <li><kbd>Space</kbd>: start or stop everything. <kbd>Enter</kbd>: start or stop the selected FM-1 on the next bar.</li>
+    <li><kbd>1</kbd>–<kbd>9</kbd>: look at an FM-1. <kbd>0</kbd> or <kbd>Esc</kbd>: the room. <kbd>M</kbd>: mixer.</li>
+  </ul>
+  <h3>Main keyboard (<kbd>Q</kbd> or the Keys button): MIDI to any FM-1</h3>
+  <ul>
+    <li><b>To</b>: the selected FM-1, any set of them, and hardware MIDI outputs. <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switches an FM-1 on or off, <kbd>Shift</kbd>+<kbd>0</kbd> "follow selected".</li>
+    <li><kbd>A</kbd> to <kbd>'</kbd>: notes. <kbd>Z</kbd> / <kbd>X</kbd>: octave. <kbd>C</kbd> / <kbd>V</kbd>: velocity. Hold <kbd>B</kbd>: sustain. <kbd>N</kbd>: latch. <kbd>Backspace</kbd>: panic.</li>
+  </ul>
+  <h3>Hardware MIDI (the MIDI button)</h3>
+  <ul>
+    <li>Send each input port to any FM-1, to the main keyboard, or to the mixer. Set channels per FM-1.</li>
+    <li><b>Mixer MIDI learn</b>: touch a mixer control (desk or flat mixer), then move a knob, fader or button on your hardware.</li>
+  </ul>
+  <h3>The room's sound</h3>
+  <ul>
+    <li><b>3D sound</b>: each FM-1 is heard from its place in the room, and moves as you look around. Best on headphones.</li>
+    <li><b>🔌 Unplug</b>: for authenticity. The cables come out, the mixer goes quiet and you hear each FM-1's own very small speaker.</li>
+  </ul>
+  <h3>Jamming with someone else</h3>
+  <ul>
+    <li>Up to sixteen players. Powering an FM-1 off in a jam is only for you: handy on a smaller device.</li>
+    <li><b>Jam</b> → Start a jam gives a code (or a link). The other person enters it on the start screen, anywhere in the world. You are asked before they get in.</li>
+    <li>Each device makes its own sound; the tempo follows the host. Master level, 3D sound and Unplug are each player's own.</li>
+    <li>Both of you play the same FM-1s and mixer. A ringed knob is in someone else's hands; it frees 3 seconds after they let go.</li>
+  </ul>
+  <h3>Sessions</h3>
+  <ul>
+    <li><b>Session</b> (or <kbd>Ctrl</kbd>+<kbd>S</kbd>) saves the whole room to a file or in this browser. Drop a <code>.fm1room</code> file on the room to open it.</li>
+    <li>Save on each FM-1 first: only what a firmware has written to its flash goes into the session.</li>
+    <li><b>Make a link</b> shares the setup; opening it loads the same firmwares and mixer. Your room is kept as a session first. A hosted session file also works: add <code>?session=https://…/set.fm1room</code> to the room's address.</li>
+  </ul>
+  <h3>Phones and small screens</h3>
+  <ul>
+    <li><b>⋯</b> holds the rest of the controls. The numbers at the bottom pick an FM-1 and zoom to it.</li>
+    <li>Opening <b>Keys</b> zooms to the FM-1 you are playing; its numbers switch between them, and <b>⚙</b> shows the rest of the keyboard's switches.</li>
+    <li><b>⋯</b> → Hide the menus clears the screen; <b>☰</b> brings them back. Adding the page to your home screen also removes the browser's bars.</li>
+  </ul>
+  <h3>VR headset</h3>
+  <ul>
+    <li><b>Enter VR</b> appears when this browser can reach a headset (https or localhost).</li>
+    <li>Point and pull the trigger on keys, knobs, faders and the floating panel. Turn a knob by raising your hand or twisting your wrist. Tap keys with the controller tips, or your fingertips with hand tracking.</li>
+    <li>Grip drags the room; right stick turns and moves, left stick changes your height. <b>A / X</b> play and stop, <b>B / Y</b> hide the panel.</li>
+  </ul>
+  <h3>Keeping in time</h3>
+  <ul>
+    <li><b>Tap tempo</b>: the Tap button, the large pad in the Clock panel, the <kbd>`</kbd> key, the headset panel, or a MIDI button you map with MIDI learn.</li>
+    <li><b>Clock</b> button: 1 to 999 BPM, start on the bar, beat or at once, follow an external MIDI clock (its Start, Stop and tempo take over), and send the clock to hardware.</li>
+    <li><b>MIDI clock</b>: the FM-1 gets clock, Start and Stop and follows the room tempo. The firmware must accept an external clock on its MIDI input: some do by themselves (X0X, AMB-1), the room sets Felucca for you, and others have a clock-source setting in a menu (choose TRS). The setting is remembered.</li>
+    <li><b>PLAY button</b>: for the rest. The room presses PLAY exactly on the bar line; set that FM-1 to the room's tempo, usually with its SELECT knob.</li>
+    <li><b>Free</b>: left alone, for playing live.</li>
+    <li>Most firmwares start with empty patterns: record or program something, or load one of theirs.</li>
+  </ul>
+</dialog>
+</body>
+</html>

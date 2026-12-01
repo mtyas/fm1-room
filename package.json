@@ -1,0 +1,15 @@
+{
+  "name": "fm1-room",
+  "version": "1.0.0",
+  "description": "A 3D room of virtual M-VAVE FM-1 synths running real firmware, with a shared clock and mixer",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/mtyas/fm1-room.git" },
+  "homepage": "https://mtyas.github.io/fm1-room/",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

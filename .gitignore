@@ -1,0 +1,12 @@
+# firmware belongs to its authors: never committed
+*.fwsc
+firmware/
+tests/packages/
+
+# your sessions and certificates
+*.fm1room
+*.pem
+
+node_modules/
+.DS_Store
+Thumbs.db
